@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d4ed8">
+<title>Abonnements — Digital Academy</title>
+<meta name="description" content="Digital Academy : formations vidéo en ligne par abonnement, accessibles sur téléphone et ordinateur. Paiement Orange Money, MTN MoMo et carte bancaire.">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/config.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+</head>
+<body>
+<main class="container page">
+  <div class="center" style="max-width:720px;margin:0 auto 28px">
+    <h1>Un abonnement, toutes les vidéos</h1>
+    <p class="muted">Choisissez votre durée. L'accès à toutes les formations s'active dès la confirmation du paiement. Pas de renouvellement automatique : vous recevez un rappel par SMS et vous décidez vous-même de renouveler. Votre progression est toujours conservée.</p>
+  </div>
+  <div id="statut"></div>
+  <h2>1. Choisissez la durée</h2>
+  <div class="plans" id="plans"></div>
+  <h2 style="margin-top:34px">2. Choisissez le moyen de paiement</h2>
+  <div class="paymethods" id="methods"></div>
+  <div class="card" style="margin-top:18px;max-width:560px" id="payform"></div>
+  <section class="section" style="padding-bottom:0">
+    <div class="features">
+      <div class="feature"><b>🎬 Toutes les vidéos</b><span class="muted">Toutes les formations du catalogue, y compris les nouvelles.</span></div>
+      <div class="feature"><b>📱 Téléphone et ordinateur</b><span class="muted">Commencez sur l'un, reprenez au même instant sur l'autre.</span></div>
+      <div class="feature"><b>🔔 Rappel par SMS</b><span class="muted">Prévenu avant la fin, vous renouvelez quand vous voulez.</span></div>
+    </div>
+  </section>
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const C = DA.C;
+  const u = DA.moi();
+  let planId = DA.param("plan") || (C.abonnements.find((p) => p.populaire) || C.abonnements[0]).id;
+  let moyen = "orange";
+  const retourApres = DA.param("retour");
+
+  if (u) {
+    const a = DA.abonnement(u.id);
+    if (DA.estActif(a)) DA.$("#statut").innerHTML = `<div class="notice ok" style="margin-bottom:24px">Votre abonnement <strong>${DA.plan(a.plan).nom}</strong> est actif ${a.fin ? `jusqu'au <strong>${DA.date(a.fin)}</strong>. Un nouvel achat s'ajoute à la période restante.` : "<strong>à vie</strong>."}</div>`;
+    else if (a) DA.$("#statut").innerHTML = `<div class="notice warn" style="margin-bottom:24px">Votre abonnement s'est terminé le ${DA.date(a.fin)}. Renouvelez pour retrouver toutes les vidéos ; votre progression est conservée.</div>`;
+  }
+
+  function plans() {
+    DA.$("#plans").innerHTML = C.abonnements.map((p) => {
+      const parJour = p.jours ? Math.round(p.prix / p.jours) : null;
+      return `<div class="plan ${p.id === planId ? "on" : ""}" data-p="${p.id}" tabindex="0">${p.populaire ? '<span class="tag">Le plus choisi</span>' : ""}<strong>${p.nom}</strong><div class="price">${DA.prix(p.prix)}</div><small class="muted">${parJour ? `soit ${parJour} ${C.devise}/jour` : "un seul paiement"}</small></div>`;
+    }).join("");
+  }
+  function methods() {
+    DA.$("#methods").innerHTML = C.paiements.map((m) => `<button class="paymethod ${m.id === moyen ? "on" : ""}" data-m="${m.id}" style="--c:${m.couleur}"><span class="sw"></span>${m.nom}</button>`).join("");
+  }
+  function form() {
+    const p = DA.plan(planId);
+    const m = C.paiements.find((x) => x.id === moyen);
+    if (!u) {
+      DA.$("#payform").innerHTML = `<h3 style="margin-top:0">Récapitulatif : ${p.nom} · ${DA.prix(p.prix)}</h3><p class="muted">Connectez-vous avec votre numéro de téléphone pour payer. Le compte est gratuit et créé en quelques secondes.</p><a class="btn btn-block" href="connexion.html?retour=${encodeURIComponent("abonnement.html?plan=" + planId)}">Se connecter par SMS pour continuer</a>`;
+      return;
+    }
+    const mobile = moyen !== "carte";
+    DA.$("#payform").innerHTML = `<h3 style="margin-top:0">Récapitulatif : ${p.nom} · ${DA.prix(p.prix)}</h3>
+      <form id="pay">
+        ${mobile ? `<label>Numéro ${m.nom}</label><input name="num" type="tel" required value="${DA.esc(u.tel)}">
+          <p class="muted" style="font-size:.9rem">Vous recevrez une demande de confirmation sur ce téléphone (code secret ${m.nom}).</p>`
+        : `<label>Numéro de carte</label><input name="cb" inputmode="numeric" placeholder="4242 4242 4242 4242" required>
+          <div class="row"><div><label>Expiration</label><input placeholder="MM/AA" required></div><div><label>CVC</label><input inputmode="numeric" placeholder="123" required></div></div>`}
+        <button class="btn btn-block" style="margin-top:16px">Payer ${DA.prix(p.prix)} avec ${m.nom}</button>
+        <p class="muted" style="font-size:.85rem;margin-bottom:0">Démonstration : aucun paiement réel. Le prestataire de paiement sera choisi lors de la conception.</p>
+      </form>`;
+  }
+  plans(); methods(); form();
+  DA.$("#plans").addEventListener("click", (e) => { const c = e.target.closest(".plan"); if (!c) return; planId = c.dataset.p; plans(); form(); });
+  DA.$("#methods").addEventListener("click", (e) => { const c = e.target.closest(".paymethod"); if (!c) return; moyen = c.dataset.m; methods(); form(); });
+
+  DA.$("#payform").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const p = DA.plan(planId);
+    const m = C.paiements.find((x) => x.id === moyen);
+    const pay = { id: "PAY-" + Math.floor(1000 + Math.random() * 9000) + Date.now().toString().slice(-3), user: u.id, plan: p.id, montant: p.prix, moyen, statut: "en_attente", date: Date.now() };
+    DA.db.paiements.push(pay); DA.commit();
+    const bg = document.createElement("div");
+    bg.className = "modal-bg";
+    bg.innerHTML = `<div class="modal center">
+      <div style="font-size:2.5rem">${moyen === "carte" ? "💳" : "📲"}</div>
+      <h2>${moyen === "carte" ? "Validation 3-D Secure" : "Confirmez sur votre téléphone"}</h2>
+      <p class="muted">${moyen === "carte" ? "Votre banque vous demande de confirmer le paiement." : `Une demande de paiement de <strong>${DA.prix(p.prix)}</strong> a été envoyée. Saisissez votre code secret ${m.nom} sur votre téléphone pour confirmer.`}</p>
+      <p class="muted" style="font-size:.85rem">Référence : ${pay.id}</p>
+      <button class="btn btn-block" id="ok">Simuler la confirmation du paiement</button>
+      <p style="margin-bottom:0"><button class="linklike muted" id="ko">Simuler un échec</button></p></div>`;
+    document.body.appendChild(bg);
+    bg.querySelector("#ok").onclick = () => {
+      pay.statut = "confirme"; DA.commit();
+      const a = DA.activerAbonnement(u.id, p.id);
+      DA.envoyerSMS(u.tel, `${C.nom} : paiement de ${DA.prix(p.prix)} reçu (${m.nom}). Accès à toutes les vidéos activé ${a.fin ? "jusqu'au " + DA.date(a.fin) : "à vie"}. Réf. ${pay.id}`);
+      bg.querySelector(".modal").innerHTML = `<div style="font-size:2.5rem">🎉</div><h2>Accès activé !</h2><p class="muted">Votre abonnement ${p.nom} est actif ${a.fin ? "jusqu'au <strong>" + DA.date(a.fin) + "</strong>" : "<strong>à vie</strong>"}. Toutes les vidéos sont maintenant disponibles.</p><a class="btn btn-block" href="${retourApres ? DA.esc(retourApres) : "catalogue.html"}">${retourApres ? "Reprendre ma leçon" : "Commencer à apprendre"}</a><p style="margin-bottom:0"><a href="compte.html">Voir mon compte</a></p>`;
+    };
+    bg.querySelector("#ko").onclick = () => {
+      pay.statut = "echoue"; DA.commit();
+      bg.parentNode.removeChild(bg);
+      DA.toast("Le paiement n'a pas abouti. Aucun montant n'a été débité. Vous pouvez réessayer ou contacter le support.", "err");
+    };
+  });
+});
+</script>
+</body>
+</html>

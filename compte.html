@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d4ed8">
+<title>Mon compte — Digital Academy</title>
+<meta name="description" content="Digital Academy : formations vidéo en ligne par abonnement, accessibles sur téléphone et ordinateur. Paiement Orange Money, MTN MoMo et carte bancaire.">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/config.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+</head>
+<body>
+<main class="container page" id="root"></main>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const u = DA.exigerRole(["eleve", "formateur", "admin", "support"]);
+  if (!u) return;
+  const a = DA.abonnement(u.id);
+  const actif = DA.estActif(a);
+  const prog = DA.progressionDe(u.id);
+  const suivies = DA.db.formations.filter((f) => DA.toutesLecons(f).some((l) => prog[l.id]));
+  const mesPaiements = DA.db.paiements.filter((p) => p.user === u.id).sort((x, y) => y.date - x.date);
+  const sms = DA.db.sms.filter((s) => s.tel === u.tel);
+  const tickets = DA.db.tickets.filter((t) => t.user === u.id);
+  const st = { confirme: '<span class="pill green">Confirmé</span>', en_attente: '<span class="pill orange">En attente</span>', echoue: '<span class="pill red">Échoué</span>' };
+  const moyen = (id) => (DA.C.paiements.find((m) => m.id === id) || {}).nom || id;
+  const reste = a && a.fin ? Math.ceil((a.fin - Date.now()) / DA.JOUR) : null;
+
+  DA.$("#root").innerHTML = `
+    <div class="section-head"><div><h1 style="margin:0">Bonjour${u.nom ? " " + DA.esc(u.nom) : ""} 👋</h1><p class="muted" style="margin:4px 0 0">${DA.esc(DA.telFormat(u.tel))} · ${DA.ROLES[u.role]}</p></div><button class="btn btn-ghost btn-small" id="logout">Se déconnecter</button></div>
+    <div class="layout-2">
+      <section>
+        <div class="card">
+          <h2 style="margin-top:0">Mon abonnement</h2>
+          ${actif ? `<p><span class="pill green">Actif</span> <strong>${DA.plan(a.plan).nom}</strong> ${a.fin ? `· jusqu'au <strong>${DA.date(a.fin)}</strong> (${reste} jour${reste > 1 ? "s" : ""} restant${reste > 1 ? "s" : ""})` : "· accès à vie"}</p>
+            ${a.fin ? `<p class="muted">Pas de prélèvement automatique : un SMS vous préviendra ${DA.C.rappelJoursAvant} jours avant la fin. Vous pouvez prolonger dès maintenant, la durée s'ajoute.</p><a class="btn btn-small" href="abonnement.html">Prolonger mon abonnement</a>` : ""}`
+          : a ? `<p><span class="pill red">Terminé</span> depuis le ${DA.date(a.fin)}</p><p class="muted">Votre progression est conservée : renouvelez pour reprendre là où vous vous êtes arrêté.</p><a class="btn" href="abonnement.html">Renouveler</a>`
+          : `<p class="muted">Vous n'avez pas encore d'abonnement. Les formations gratuites et la première leçon de chaque formation restent accessibles.</p><a class="btn" href="abonnement.html">Découvrir les abonnements</a>`}
+        </div>
+        <div class="card">
+          <h2 style="margin-top:0">Mes formations</h2>
+          ${suivies.length ? suivies.map((f) => {
+            const av = DA.avancement(u.id, f);
+            const ls = DA.toutesLecons(f);
+            const enCours = ls.filter((l) => prog[l.id] && !prog[l.id].fini && prog[l.id].position).sort((x, y) => (prog[y.id].maj || 0) - (prog[x.id].maj || 0))[0];
+            const next = enCours || ls.find((l) => !(prog[l.id] && prog[l.id].fini)) || ls[0];
+            return `<div class="file-row"><div style="flex:1"><strong>${DA.esc(f.titre)}</strong><div class="progress"><div style="width:${av.pct}%"></div></div><small class="muted">${av.finies}/${av.total} leçons · ${av.pct} %${enCours ? ` · arrêté à ${DA.mmss(prog[enCours.id].position)} sur « ${DA.esc(enCours.titre)} »` : ""}</small></div><a class="btn btn-small" href="lecon.html?f=${f.id}&l=${next.id}">Reprendre</a></div>`;
+          }).join("") : `<p class="muted">Vous n'avez commencé aucune formation. <a href="catalogue.html">Parcourir le catalogue</a></p>`}
+        </div>
+        <div class="card">
+          <h2 style="margin-top:0">Mes paiements</h2>
+          ${mesPaiements.length ? `<div class="table-wrap"><table><tr><th>Date</th><th>Formule</th><th>Montant</th><th>Moyen</th><th>Statut</th></tr>${mesPaiements.map((p) => `<tr><td>${DA.dateHeure(p.date)}</td><td>${DA.plan(p.plan).nom}</td><td>${DA.prix(p.montant)}</td><td>${moyen(p.moyen)}</td><td>${st[p.statut] || p.statut}</td></tr>`).join("")}</table></div>` : `<p class="muted">Aucun paiement.</p>`}
+        </div>
+      </section>
+      <aside>
+        <div class="card">
+          <h3 style="margin-top:0">Besoin d'aide ?</h3>
+          <p class="muted" style="font-size:.93rem">Un problème de paiement ou d'accès ? Le support vous répond.</p>
+          <form id="ticket"><textarea name="t" required placeholder="Décrivez votre problème…"></textarea><button class="btn btn-small btn-block" style="margin-top:10px">Contacter le support</button></form>
+          ${tickets.map((t) => `<div class="qa" style="margin-top:12px"><small>${DA.dateHeure(t.date)}</small><p style="margin:4px 0">${DA.esc(t.texte)}</p>${t.reponses.map((r) => `<div class="reply"><strong>Support</strong><p style="margin:4px 0 0">${DA.esc(r.texte)}</p></div>`).join("") || '<small class="muted">En attente de réponse</small>'}</div>`).join("")}
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0">📱 SMS reçus <small class="muted">(démo)</small></h3>
+          <div class="sms-list">${sms.length ? sms.slice(0, 10).map((s) => `<div class="sms">${DA.esc(s.texte)}<small>${DA.dateHeure(s.date)}</small></div>`).join("") : '<p class="muted">Aucun SMS.</p>'}</div>
+        </div>
+      </aside>
+    </div>`;
+  DA.$("#logout").onclick = DA.deconnecter;
+  DA.$("#ticket").addEventListener("submit", (e) => {
+    e.preventDefault();
+    DA.db.tickets.push({ id: DA.uid("T"), user: u.id, texte: e.target.t.value.trim(), date: Date.now(), reponses: [] });
+    DA.commit(); DA.toast("Message envoyé au support.", "ok"); setTimeout(() => location.reload(), 600);
+  });
+});
+</script>
+</body>
+</html>

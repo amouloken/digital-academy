@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d4ed8">
+<title>Connexion par SMS — Digital Academy</title>
+<meta name="description" content="Digital Academy : formations vidéo en ligne par abonnement, accessibles sur téléphone et ordinateur. Paiement Orange Money, MTN MoMo et carte bancaire.">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/config.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+</head>
+<body>
+<main class="container page">
+  <div class="auth-wrap">
+    <div class="card">
+      <div id="step1">
+        <h1>Connexion</h1>
+        <p class="muted">Entrez votre numéro de téléphone : vous recevrez un code par SMS. Pas de mot de passe. Si vous n'avez pas encore de compte, il est créé automatiquement et gratuitement.</p>
+        <form id="f1">
+          <label for="tel">Numéro de téléphone</label>
+          <div class="row" style="flex-direction:row">
+            <select id="pays" class="fit" style="width:130px"></select>
+            <input id="tel" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="6 90 00 00 05" required>
+          </div>
+          <button class="btn btn-block" style="margin-top:18px">Recevoir mon code par SMS</button>
+        </form>
+      </div>
+      <div id="step2" class="hidden">
+        <h1>Code de vérification</h1>
+        <p class="muted">Saisissez le code à 6 chiffres envoyé au <strong id="numero"></strong>. <button class="linklike" id="changer">Modifier</button></p>
+        <form id="f2">
+          <div class="code-inputs"></div>
+          <button class="btn btn-block" style="margin-top:18px">Valider</button>
+        </form>
+        <p class="center muted" style="margin-bottom:0"><button class="linklike" id="renvoyer" disabled>Renvoyer le code</button> <span id="minuteur"></span></p>
+      </div>
+      <div id="step3" class="hidden">
+        <h1>Bienvenue !</h1>
+        <p class="muted">Votre compte gratuit est créé. Comment voulez-vous qu'on vous appelle ? (facultatif)</p>
+        <form id="f3">
+          <label for="nom">Prénom</label>
+          <input id="nom" autocomplete="given-name" placeholder="Votre prénom">
+          <button class="btn btn-block" style="margin-top:18px">Continuer</button>
+        </form>
+      </div>
+    </div>
+    <div class="notice" style="margin-top:16px">
+      <strong>Version de démonstration :</strong> aucun SMS réel n'est envoyé, le code s'affiche à l'écran. Pour tester les rôles, utilisez les <a href="demo.html">comptes de démonstration</a>.
+    </div>
+  </div>
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const C = DA.C;
+  // Les champs du code sont générés ici
+  DA.$(".code-inputs").innerHTML = Array.from({ length: 6 }, () => `<input maxlength="1" inputmode="numeric" autocomplete="one-time-code" required>`).join("");
+  DA.$("#pays").innerHTML = C.pays.map((p) => `<option value="${p.code}">${p.code} ${p.nom}</option>`).join("");
+  const retour = DA.param("retour") || "compte.html";
+  const pre = DA.param("tel");
+  if (pre) { const p = C.pays.find((x) => pre.startsWith(x.code)); if (p) { DA.$("#pays").value = p.code; DA.$("#tel").value = pre.slice(p.code.length); } }
+  let tel = "", code = "", timer = null;
+  const show = (n) => ["step1", "step2", "step3"].forEach((s, i) => DA.$("#" + s).classList.toggle("hidden", i !== n - 1));
+  function envoyerCode() {
+    code = String(Math.floor(100000 + Math.random() * 900000));
+    DA.envoyerSMS(tel, `${code} est votre code ${C.nom}. Il expire dans 10 minutes. Ne le partagez avec personne.`);
+    let s = 30;
+    DA.$("#renvoyer").disabled = true;
+    clearInterval(timer);
+    timer = setInterval(() => {
+      s--; DA.$("#minuteur").textContent = s > 0 ? `(${s} s)` : "";
+      if (s <= 0) { clearInterval(timer); DA.$("#renvoyer").disabled = false; }
+    }, 1000);
+  }
+  DA.$("#f1").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const n = DA.$("#tel").value.replace(/\D/g, "").replace(/^0+/, "");
+    if (n.length < 8) return DA.toast("Numéro de téléphone incomplet.", "err");
+    tel = DA.$("#pays").value + n;
+    DA.$("#numero").textContent = DA.telFormat(tel);
+    show(2); envoyerCode();
+    DA.$(".code-inputs input").focus();
+  });
+  const inputs = () => DA.$$(".code-inputs input");
+  DA.$(".code-inputs").addEventListener("input", (e) => {
+    const i = inputs().indexOf(e.target);
+    const v = e.target.value.replace(/\D/g, "");
+    if (v.length > 1) { v.split("").slice(0, 6).forEach((c, j) => { if (inputs()[j]) inputs()[j].value = c; }); inputs()[Math.min(5, v.length - 1)].focus(); }
+    else { e.target.value = v; if (v && inputs()[i + 1]) inputs()[i + 1].focus(); }
+    if (inputs().every((x) => x.value)) DA.$("#f2").requestSubmit();
+  });
+  DA.$(".code-inputs").addEventListener("keydown", (e) => {
+    const i = inputs().indexOf(e.target);
+    if (e.key === "Backspace" && !e.target.value && i > 0) inputs()[i - 1].focus();
+  });
+  DA.$(".code-inputs").addEventListener("paste", (e) => {
+    const v = (e.clipboardData.getData("text") || "").replace(/\D/g, "").slice(0, 6);
+    if (v.length === 6) { e.preventDefault(); v.split("").forEach((c, j) => (inputs()[j].value = c)); DA.$("#f2").requestSubmit(); }
+  });
+  DA.$("#f2").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const saisi = inputs().map((x) => x.value).join("");
+    if (saisi !== code) { DA.toast("Code incorrect. Vérifiez le SMS reçu.", "err"); inputs().forEach((x) => (x.value = "")); inputs()[0].focus(); return; }
+    let u = DA.trouverParTel(tel);
+    const nouveau = !u;
+    if (!u) u = DA.creerEleve(tel);
+    DA.connecter(u);
+    if (nouveau) { show(3); DA.$("#nom").focus(); }
+    else { DA.toast("Connexion réussie.", "ok"); location.href = destination(u); }
+  });
+  function destination(u) {
+    if (DA.param("retour")) return retour;
+    if (u.role === "admin" || u.role === "support") return "admin.html";
+    if (u.role === "formateur") return "formateur.html";
+    return "compte.html";
+  }
+  DA.$("#f3").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const u = DA.moi();
+    u.nom = DA.$("#nom").value.trim(); DA.commit();
+    location.href = destination(u);
+  });
+  DA.$("#changer").addEventListener("click", () => show(1));
+  DA.$("#renvoyer").addEventListener("click", envoyerCode);
+});
+</script>
+</body>
+</html>

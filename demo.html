@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d4ed8">
+<title>Comptes de démonstration — Digital Academy</title>
+<meta name="description" content="Digital Academy : formations vidéo en ligne par abonnement, accessibles sur téléphone et ordinateur. Paiement Orange Money, MTN MoMo et carte bancaire.">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/config.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+</head>
+<body>
+<main class="container page">
+  <h1>Comptes de démonstration</h1>
+  <p class="muted">Cette version montre le fonctionnement retenu dans le cahier des choix. Les SMS et les paiements sont simulés et les données restent dans votre navigateur. Cliquez sur un compte pour vous connecter avec son numéro (le code SMS s'affiche à l'écran).</p>
+  <div class="card">
+    <div class="table-wrap"><table class="demo-table" id="t"><tr><th>Numéro</th><th>Rôle</th><th>À tester</th><th></th></tr></table></div>
+  </div>
+  <div class="card">
+    <h2 style="margin-top:0">Ce qui est simulé et ce qu'il restera à brancher</h2>
+    <ul>
+      <li><strong>SMS</strong> (codes de connexion, rappels d'abonnement, réponses du support) : à brancher sur un fournisseur d'envoi de SMS.</li>
+      <li><strong>Paiements</strong> Orange Money, MTN MoMo et carte bancaire : le prestataire sera choisi lors de la conception, comme prévu dans le cahier.</li>
+      <li><strong>Vidéos</strong> : une vidéo de démonstration en 240p, 480p et 720p remplace les vraies leçons ; en production, un hébergeur vidéo assurera le streaming adaptatif.</li>
+      <li><strong>Base de données</strong> : la reprise d'une vidéo sur un autre appareil passera par le serveur ; ici, elle fonctionne dans le même navigateur.</li>
+      <li><strong>Nom de domaine</strong> : il reste à choisir ; le site tourne pour l'instant sur l'adresse GitHub Pages.</li>
+    </ul>
+    <button class="btn btn-ghost" onclick="DA.reset()">Réinitialiser toutes les données de démo</button>
+  </div>
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const roles = [
+    ["u-eleve", "Abonné (1 mois) avec une vidéo commencée sur téléphone : reprise, qualité, sous-titres, hors connexion, quiz, questions."],
+    ["u-e5", "Abonnement qui se termine dans 2 jours : rappel SMS à la connexion."],
+    ["u-e3", "Abonnement terminé + paiement MTN MoMo échoué : renouvellement, progression conservée."],
+    ["u-formateur", "Formateur : créer un brouillon, couverture, modules, import vidéo, aperçu téléphone, soumission."],
+    ["u-support", "Support : retrouver un élève par numéro, vérifier son paiement, rétablir l'accès, répondre."],
+    ["u-admin", "Administrateur : indicateurs, validation des cours, équipe et rôles."]
+  ];
+  DA.$("#t").insertAdjacentHTML("beforeend", roles.map(([id, txt]) => {
+    const x = DA.db.utilisateurs.find((y) => y.id === id);
+    return x ? `<tr><td>${DA.esc(DA.telFormat(x.tel))}</td><td><span class="pill">${DA.ROLES[x.role]}</span></td><td>${txt}</td><td><a class="btn btn-small" href="connexion.html?tel=${encodeURIComponent(x.tel)}">Se connecter</a></td></tr>` : "";
+  }).join("") + `<tr><td>Votre numéro</td><td><span class="pill">Nouvel élève</span></td><td>Création de compte gratuit par SMS, première leçon gratuite, abonnement et paiement.</td><td><a class="btn btn-small" href="connexion.html">Essayer</a></td></tr>`);
+});
+</script>
+</body>
+</html>

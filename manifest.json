@@ -1,0 +1,1 @@
+{ "name": "Digital Academy", "short_name": "Digital Academy", "start_url": "./index.html", "display": "standalone", "background_color": "#f5f8ff", "theme_color": "#1d4ed8", "lang": "fr", "icons": [{ "src": "assets/logo-mark.jpg", "sizes": "192x192", "type": "image/jpeg" }, { "src": "assets/logo.svg", "sizes": "any", "type": "image/svg+xml" }] }

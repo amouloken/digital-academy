@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d4ed8">
+<title>Digital Academy — Formations vidéo en ligne</title>
+<meta name="description" content="Digital Academy : formations vidéo en ligne par abonnement, accessibles sur téléphone et ordinateur. Paiement Orange Money, MTN MoMo et carte bancaire.">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/config.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+</head>
+<body>
+<section class="hero">
+  <div class="container hero-grid">
+    <div>
+      <span class="pill" style="background:rgba(255,255,255,.15);color:#fff">Nouveau : paiement Orange Money et MTN MoMo</span>
+      <h1>Apprenez les métiers du numérique, à votre rythme.</h1>
+      <p>Des formations vidéo complètes en web, marketing, bureautique et design. Un seul abonnement donne accès à toutes les vidéos, sur téléphone comme sur ordinateur.</p>
+      <div class="hero-actions">
+        <a class="btn btn-white" href="catalogue.html">Parcourir le catalogue</a>
+        <a class="btn" style="background:rgba(255,255,255,.15)" href="abonnement.html">Voir les abonnements</a>
+      </div>
+      <div class="hero-stats" id="stats"></div>
+    </div>
+    <div class="hero-visual">
+      <div class="mock-video">▶</div>
+      <ul>
+        <li>✅ Une leçon gratuite dans chaque formation</li>
+        <li>📱 Connexion simple : numéro de téléphone + code SMS</li>
+        <li>⏯️ Commencez sur téléphone, reprenez sur ordinateur</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="section-head"><h2>Catégories</h2><a href="catalogue.html">Tout le catalogue →</a></div>
+    <div class="cats" id="cats"></div>
+  </div>
+</section>
+
+<section class="section" style="padding-top:0">
+  <div class="container">
+    <div class="section-head"><div><h2>Formations gratuites</h2><p class="muted" style="margin:4px 0 0">Suivez tous les modules et toutes les leçons, sans compte ni abonnement.</p></div><a href="catalogue.html?acces=gratuit">Voir les formations gratuites →</a></div>
+    <div class="grid-courses" id="free"></div>
+  </div>
+</section>
+
+<section class="section" style="padding-top:0">
+  <div class="container">
+    <div class="section-head"><div><h2>Réservées aux abonnés</h2><p class="muted" style="margin:4px 0 0">Regardez la première leçon gratuitement avant de vous abonner.</p></div><a href="catalogue.html?acces=abonnes">Voir tout →</a></div>
+    <div class="grid-courses" id="paid"></div>
+  </div>
+</section>
+
+<section class="section" style="background:#fff">
+  <div class="container">
+    <div class="section-head"><h2>Comment ça marche ?</h2></div>
+    <div class="steps">
+      <div class="step"><div class="num">1</div><h3>Créez votre compte</h3><p class="muted">Entrez votre numéro de téléphone, recevez un code par SMS. Pas de mot de passe à retenir.</p></div>
+      <div class="step"><div class="num">2</div><h3>Choisissez une durée</h3><p class="muted">Une semaine, un mois, six mois, un an ou à vie. Payez par Orange Money, MTN MoMo ou carte bancaire.</p></div>
+      <div class="step"><div class="num">3</div><h3>Apprenez partout</h3><p class="muted">L'accès s'active dès la confirmation du paiement. Vidéos, fiches, quiz et questions aux formateurs.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="section-head"><h2>Abonnements</h2><a href="abonnement.html">S'abonner →</a></div>
+    <div class="plans" id="plans"></div>
+    <p class="muted center" style="margin-top:18px">Avant la fin de votre abonnement, vous recevez un rappel par SMS. Vous décidez vous-même de renouveler, et votre progression est conservée.</p>
+  </div>
+</section>
+
+<section class="section" style="padding-top:0">
+  <div class="container">
+    <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap">
+      <div><h2 style="margin:0 0 6px">Vous êtes formateur ?</h2><p class="muted" style="margin:0">Publiez vos propres cours : créez un brouillon, importez vos vidéos, vérifiez le rendu sur téléphone, puis soumettez-le à l'équipe.</p></div>
+      <a class="btn" href="formateur.html">Espace formateur</a>
+    </div>
+  </div>
+</section>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const f = DA.formationsPubliees();
+  DA.$("#stats").innerHTML = `<div><strong>${f.length}</strong><span>formations</span></div><div><strong>${f.reduce((s, x) => s + DA.toutesLecons(x).length, 0)}</strong><span>leçons vidéo</span></div><div><strong>${f.filter((x) => x.gratuit).length}</strong><span>formations gratuites</span></div>`;
+  DA.$("#cats").innerHTML = DA.db.categories.map((c) => `<a class="cat" href="catalogue.html?cat=${c.id}"><span class="ico">${DA.esc(c.icone)}</span>${DA.esc(c.nom)}<small>${f.filter((x) => x.categorie === c.id).length} formations</small></a>`).join("");
+  DA.$("#free").innerHTML = f.filter((x) => x.gratuit).map(DA.carteFormation).join("");
+  DA.$("#paid").innerHTML = f.filter((x) => !x.gratuit).slice(0, 4).map(DA.carteFormation).join("");
+  DA.$("#plans").innerHTML = DA.C.abonnements.map((p) => `<a class="plan" style="text-decoration:none;color:inherit" href="abonnement.html?plan=${p.id}">${p.populaire ? '<span class="tag">Le plus choisi</span>' : ""}<strong>${p.nom}</strong><div class="price">${DA.prix(p.prix)}</div><small class="muted">Toutes les vidéos</small></a>`).join("");
+});
+</script>
+</body>
+</html>

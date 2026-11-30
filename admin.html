@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d4ed8">
+<title>Tableau de bord — Digital Academy</title>
+<meta name="description" content="Digital Academy : formations vidéo en ligne par abonnement, accessibles sur téléphone et ordinateur. Paiement Orange Money, MTN MoMo et carte bancaire.">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/config.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+</head>
+<body>
+<main class="container page" id="root"></main>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const u = DA.exigerRole(["admin", "support"]);
+  if (!u) return;
+  const admin = u.role === "admin";
+  const root = DA.$("#root");
+  const moyen = (id) => (DA.C.paiements.find((m) => m.id === id) || {}).nom || id;
+  const ST = { confirme: '<span class="pill green">Confirmé</span>', en_attente: '<span class="pill orange">En attente</span>', echoue: '<span class="pill red">Échoué</span>', manuel: '<span class="pill">Accès rétabli</span>' };
+  const user = (id) => DA.db.utilisateurs.find((x) => x.id === id) || { tel: "?", nom: "?" };
+  const onglets = [["kpi", "Indicateurs"], ["eleves", "Élèves et paiements"], ["support", "Support"]].concat(admin ? [["validation", "Validation des cours"], ["equipe", "Équipe"]] : []);
+  let courant = DA.param("onglet") || "kpi";
+
+  function cadre() {
+    const attente = DA.db.formations.filter((f) => f.statut === "en_attente").length;
+    const aTraiter = DA.db.tickets.filter((t) => !t.reponses.length).length + DA.db.questions.filter((q) => !q.reponses.length).length;
+    root.innerHTML = `<div class="section-head"><div><h1 style="margin:0">Tableau de bord</h1><p class="muted" style="margin:4px 0 0">Connecté en tant que ${DA.ROLES[u.role]} · ${DA.esc(DA.telFormat(u.tel))}</p></div><button class="btn btn-small btn-ghost" onclick="DA.deconnecter()">Se déconnecter</button></div>
+      <div class="dash-tabs">${onglets.map(([k, t]) => `<button data-o="${k}" class="${k === courant ? "on" : ""}">${t}${k === "validation" && attente ? ` (${attente})` : ""}${k === "support" && aTraiter ? ` (${aTraiter})` : ""}</button>`).join("")}</div>
+      <div id="panel"></div>`;
+    DA.$(".dash-tabs").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; courant = b.dataset.o; history.replaceState(null, "", "?onglet=" + courant); cadre(); };
+    ({ kpi, eleves, support, validation, equipe })[courant]();
+  }
+
+  /* ---------- Indicateurs ---------- */
+  function kpi() {
+    const eleves = DA.db.utilisateurs.filter((x) => x.role === "eleve");
+    const actifs = eleves.filter((x) => DA.abonne(x.id));
+    const conf = DA.db.paiements.filter((p) => p.statut === "confirme");
+    const debutMois = new Date(); debutMois.setDate(1); debutMois.setHours(0, 0, 0, 0);
+    const mois = conf.filter((p) => p.date >= debutMois.getTime());
+    const suivis = DA.suivisParFormation();
+    const top = DA.formationsPubliees().map((f) => [f, suivis[f.id] || 0]).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    const max = Math.max(1, ...top.map((x) => x[1]));
+    const parPlan = DA.C.abonnements.map((p) => [p, actifs.filter((x) => DA.abonnement(x.id).plan === p.id).length]);
+    const parMoyen = DA.C.paiements.map((m) => [m, conf.filter((p) => p.moyen === m.id).reduce((s, p) => s + p.montant, 0)]);
+    const maxM = Math.max(1, ...parMoyen.map((x) => x[1]));
+    DA.$("#panel").innerHTML = `
+      <div class="kpis">
+        <div class="kpi"><span>Abonnés actifs</span><strong>${actifs.length}</strong><small class="muted">sur ${eleves.length} élèves inscrits</small></div>
+        <div class="kpi"><span>Paiements reçus (total)</span><strong>${DA.prix(conf.reduce((s, p) => s + p.montant, 0))}</strong><small class="muted">${conf.length} paiements confirmés</small></div>
+        <div class="kpi"><span>Paiements reçus ce mois-ci</span><strong>${DA.prix(mois.reduce((s, p) => s + p.montant, 0))}</strong><small class="muted">${mois.length} paiements</small></div>
+        <div class="kpi"><span>Formations publiées</span><strong>${DA.formationsPubliees().length}</strong><small class="muted">${DA.db.formations.filter((f) => f.statut === "en_attente").length} en attente de validation</small></div>
+      </div>
+      <div class="layout-2" style="grid-template-columns:1fr 1fr">
+        <div class="card"><h2 style="margin-top:0">Cours les plus suivis</h2><div class="bars">${top.map(([f, n]) => `<div class="bar-row"><span>${DA.esc(f.titre)}</span><div class="track"><div style="width:${(n / max) * 100}%"></div></div><strong>${n}</strong></div>`).join("")}</div><small class="muted">Nombre d'élèves ayant commencé la formation.</small></div>
+        <div class="card"><h2 style="margin-top:0">Paiements par moyen</h2><div class="bars">${parMoyen.map(([m, n]) => `<div class="bar-row"><span>${m.nom}</span><div class="track"><div style="width:${(n / maxM) * 100}%;background:${m.couleur}"></div></div><strong style="font-size:.8rem">${Math.round(n / 1000)}k</strong></div>`).join("")}</div>
+          <h3 style="margin-top:20px">Abonnés actifs par durée</h3><div style="display:flex;gap:8px;flex-wrap:wrap">${parPlan.map(([p, n]) => `<span class="pill">${p.nom} : ${n}</span>`).join("")}</div></div>
+      </div>
+      <div class="card"><h2 style="margin-top:0">Derniers paiements</h2><div class="table-wrap"><table><tr><th>Réf.</th><th>Date</th><th>Élève</th><th>Formule</th><th>Montant</th><th>Moyen</th><th>Statut</th></tr>
+        ${DA.db.paiements.slice().sort((a, b) => b.date - a.date).slice(0, 8).map((p) => `<tr><td>${p.id}</td><td>${DA.dateHeure(p.date)}</td><td><a href="?onglet=eleves&tel=${encodeURIComponent(user(p.user).tel)}">${DA.esc(DA.telFormat(user(p.user).tel))}</a></td><td>${DA.plan(p.plan).nom}</td><td>${DA.prix(p.montant)}</td><td>${moyen(p.moyen)}</td><td>${ST[p.statut]}</td></tr>`).join("")}</table></div></div>`;
+  }
+
+  /* ---------- Élèves : recherche par numéro ---------- */
+  function eleves() {
+    DA.$("#panel").innerHTML = `<div class="card"><h2 style="margin-top:0">Retrouver un élève par numéro</h2>
+      <form id="srch" style="display:flex;gap:10px"><input id="num" type="search" inputmode="tel" placeholder="Ex. : 677 11 22 33" value="${DA.esc(DA.param("tel") || "")}"><button class="btn fit">Rechercher</button></form></div><div id="res"></div>`;
+    DA.$("#srch").onsubmit = (e) => { e.preventDefault(); chercher(); };
+    if (DA.param("tel")) chercher(); else liste();
+  }
+  function liste() {
+    const el = DA.db.utilisateurs.filter((x) => x.role === "eleve");
+    DA.$("#res").innerHTML = `<div class="card"><h3 style="margin-top:0">Tous les élèves (${el.length})</h3><div class="table-wrap"><table><tr><th>Numéro</th><th>Prénom</th><th>Abonnement</th><th></th></tr>${el.map((x) => { const a = DA.abonnement(x.id); return `<tr><td>${DA.esc(DA.telFormat(x.tel))}</td><td>${DA.esc(x.nom || "—")}</td><td>${a ? (DA.estActif(a) ? `<span class="pill green">${DA.plan(a.plan).nom}</span>` : '<span class="pill red">Terminé</span>') : '<span class="pill grey">Aucun</span>'}</td><td><button class="btn btn-small btn-ghost" data-tel="${x.tel}">Ouvrir</button></td></tr>`; }).join("")}</table></div></div>`;
+    DA.$("#res").onclick = (e) => { const b = e.target.closest("[data-tel]"); if (b) { DA.$("#num").value = b.dataset.tel; chercher(); } };
+  }
+  function chercher() {
+    const q = DA.$("#num").value.replace(/\D/g, "");
+    if (!q) return liste();
+    const res = DA.db.utilisateurs.filter((x) => x.tel.replace(/\D/g, "").includes(q));
+    if (!res.length) { DA.$("#res").innerHTML = `<div class="card empty">Aucun élève avec ce numéro.</div>`; return; }
+    if (res.length > 1) { DA.$("#res").innerHTML = `<div class="card">${res.map((x) => `<div class="file-row"><span>${DA.esc(DA.telFormat(x.tel))} · ${DA.esc(x.nom || "")} · ${DA.ROLES[x.role]}</span><button class="btn btn-small btn-ghost" data-tel="${x.tel}">Ouvrir</button></div>`).join("")}</div>`; DA.$("#res").onclick = (e) => { const b = e.target.closest("[data-tel]"); if (b) { DA.$("#num").value = b.dataset.tel; chercher(); } }; return; }
+    fiche(res[0]);
+  }
+  function fiche(e) {
+    const a = DA.abonnement(e.id);
+    const pays = DA.db.paiements.filter((p) => p.user === e.id).sort((x, y) => y.date - x.date);
+    const prog = DA.progressionDe(e.id);
+    const suivies = DA.db.formations.filter((f) => DA.toutesLecons(f).some((l) => prog[l.id]));
+    const tk = DA.db.tickets.filter((t) => t.user === e.id);
+    DA.$("#res").innerHTML = `<div class="layout-2">
+      <section>
+        <div class="card"><h2 style="margin-top:0">${DA.esc(DA.telFormat(e.tel))} ${e.nom ? "· " + DA.esc(e.nom) : ""}</h2>
+          <p>Abonnement : ${a ? (DA.estActif(a) ? `<span class="pill green">Actif</span> ${DA.plan(a.plan).nom} ${a.fin ? "jusqu'au " + DA.date(a.fin) : "(à vie)"}` : `<span class="pill red">Terminé</span> le ${DA.date(a.fin)}`) : '<span class="pill grey">Aucun</span>'}</p>
+          <h3>Paiements</h3>
+          ${pays.length ? `<div class="table-wrap"><table><tr><th>Réf.</th><th>Date</th><th>Formule</th><th>Montant</th><th>Moyen</th><th>Statut</th><th></th></tr>${pays.map((p) => `<tr><td>${p.id}</td><td>${DA.dateHeure(p.date)}</td><td>${DA.plan(p.plan).nom}</td><td>${DA.prix(p.montant)}</td><td>${moyen(p.moyen)}</td><td>${ST[p.statut]}</td><td>${p.statut !== "confirme" && p.statut !== "manuel" ? `<button class="btn btn-small btn-ghost" data-confirm="${p.id}" title="Après vérification chez l'opérateur">Marquer reçu</button>` : ""}</td></tr>`).join("")}</table></div>` : '<p class="muted">Aucun paiement.</p>'}
+          <h3>Progression</h3>
+          ${suivies.map((f) => { const av = DA.avancement(e.id, f); return `<div style="margin-bottom:8px"><small>${DA.esc(f.titre)} · ${av.finies}/${av.total}</small><div class="progress"><div style="width:${av.pct}%"></div></div></div>`; }).join("") || '<p class="muted">Aucune formation commencée.</p>'}
+        </div>
+      </section>
+      <aside>
+        <div class="card"><h3 style="margin-top:0">Rétablir l'accès</h3>
+          <p class="muted" style="font-size:.9rem">Par exemple après un paiement confirmé chez l'opérateur mais non reçu par la plateforme.</p>
+          <select id="rplan">${DA.C.abonnements.map((p) => `<option value="${p.id}" ${a && a.plan === p.id ? "selected" : ""}>${p.nom}</option>`).join("")}</select>
+          <button class="btn btn-block" style="margin-top:10px" id="retablir">Rétablir l'accès</button>
+        </div>
+        <div class="card"><h3 style="margin-top:0">Répondre à l'élève (SMS)</h3>
+          ${tk.map((t) => `<div class="qa"><small>${DA.dateHeure(t.date)}</small><p style="margin:4px 0">${DA.esc(t.texte)}</p>${t.reponses.map((r) => `<div class="reply">${DA.esc(r.texte)}</div>`).join("")}</div>`).join("")}
+          <textarea id="msg" placeholder="Votre réponse…"></textarea><button class="btn btn-block" style="margin-top:10px" id="repondre">Envoyer la réponse</button>
+        </div>
+      </aside></div>`;
+    DA.$("#res").onclick = (ev) => {
+      const c = ev.target.closest("[data-confirm]");
+      if (c) {
+        const p = DA.db.paiements.find((x) => x.id === c.dataset.confirm);
+        p.statut = "confirme"; p.verifiePar = u.id; DA.commit();
+        DA.activerAbonnement(e.id, p.plan);
+        DA.envoyerSMS(e.tel, `${DA.C.nom} : votre paiement ${p.id} est confirmé. Votre accès est actif.`);
+        fiche(e);
+      }
+    };
+    DA.$("#retablir").onclick = () => {
+      const pid = DA.$("#rplan").value;
+      const na = DA.activerAbonnement(e.id, pid);
+      DA.db.paiements.push({ id: "MAN-" + Date.now().toString().slice(-6), user: e.id, plan: pid, montant: 0, moyen: "manuel", statut: "manuel", date: Date.now(), par: u.id });
+      DA.commit();
+      DA.envoyerSMS(e.tel, `${DA.C.nom} : votre accès a été rétabli ${na.fin ? "jusqu'au " + DA.date(na.fin) : "à vie"}. Merci de votre patience.`);
+      fiche(e);
+    };
+    DA.$("#repondre").onclick = () => {
+      const t = DA.$("#msg").value.trim(); if (!t) return;
+      const ouvert = tk.find((x) => !x.reponses.length) || tk[tk.length - 1];
+      if (ouvert) ouvert.reponses.push({ user: u.id, texte: t, date: Date.now() });
+      DA.commit();
+      DA.envoyerSMS(e.tel, `${DA.C.nom} (support) : ${t}`);
+      fiche(e);
+    };
+  }
+
+  /* ---------- Support : messages et questions ---------- */
+  function support() {
+    const tk = DA.db.tickets.slice().sort((a, b) => (a.reponses.length - b.reponses.length) || b.date - a.date);
+    const qs = DA.db.questions.filter((q) => !q.reponses.length).sort((a, b) => b.date - a.date);
+    const lec = (id) => { for (const f of DA.db.formations) { const l = DA.toutesLecons(f).find((x) => x.id === id); if (l) return [f, l]; } return [null, null]; };
+    DA.$("#panel").innerHTML = `<div class="layout-2" style="grid-template-columns:1fr 1fr">
+      <div class="card"><h2 style="margin-top:0">Messages au support</h2>
+        ${tk.map((t) => `<div class="qa"><strong><a href="?onglet=eleves&tel=${encodeURIComponent(user(t.user).tel)}">${DA.esc(DA.telFormat(user(t.user).tel))}</a></strong> <small>${DA.dateHeure(t.date)}</small> ${t.reponses.length ? '<span class="pill green">Répondu</span>' : '<span class="pill orange">À traiter</span>'}<p style="margin:6px 0">${DA.esc(t.texte)}</p>
+          ${t.reponses.map((r) => `<div class="reply">${DA.esc(r.texte)}</div>`).join("")}
+          <form data-t="${t.id}" style="display:flex;gap:8px;margin-top:8px"><input name="r" placeholder="Répondre (envoyé par SMS)…" required><button class="btn btn-small fit">Envoyer</button></form></div>`).join("") || '<p class="muted">Aucun message.</p>'}
+      </div>
+      <div class="card"><h2 style="margin-top:0">Questions sans réponse</h2>
+        ${qs.map((q) => { const [f, l] = lec(q.lecon); return `<div class="qa"><small>${f ? DA.esc(f.titre) + " › " + DA.esc(l.titre) : ""} · ${DA.dateHeure(q.date)}</small><p style="margin:6px 0">${DA.esc(q.texte)}</p>
+          <form data-q="${q.id}" style="display:flex;gap:8px"><input name="r" placeholder="Répondre…" required><button class="btn btn-small fit">Répondre</button></form></div>`; }).join("") || '<p class="muted">Toutes les questions ont une réponse. 👍</p>'}
+      </div></div>`;
+    DA.$("#panel").onsubmit = (e) => {
+      e.preventDefault();
+      const r = e.target.r.value.trim();
+      if (e.target.dataset.t) {
+        const t = DA.db.tickets.find((x) => x.id === e.target.dataset.t);
+        t.reponses.push({ user: u.id, texte: r, date: Date.now() });
+        DA.envoyerSMS(user(t.user).tel, `${DA.C.nom} (support) : ${r}`);
+      } else {
+        DA.db.questions.find((x) => x.id === e.target.dataset.q).reponses.push({ user: u.id, texte: r, date: Date.now() });
+      }
+      DA.commit(); cadre();
+    };
+  }
+
+  /* ---------- Validation des cours (choix B du cahier) ---------- */
+  function validation() {
+    const att = DA.db.formations.filter((f) => f.statut === "en_attente");
+    const corr = DA.db.formations.filter((f) => f.statut === "correction");
+    DA.$("#panel").innerHTML = `<div class="notice" style="margin-bottom:18px">Les formateurs soumettent leurs cours ; l'équipe vérifie puis publie le cours ou demande une correction.</div>
+      <div class="card"><h2 style="margin-top:0">En attente de validation (${att.length})</h2>
+      ${att.map((f) => `<div class="qa" style="display:grid;grid-template-columns:160px 1fr;gap:16px;align-items:start"><div class="course-cover" style="border-radius:10px">${DA.couverture(f)}</div>
+        <div><strong>${DA.esc(f.titre)}</strong><br><small class="muted">par ${DA.esc(user(f.formateur).nom)} · ${DA.esc(DA.categorie(f.categorie).nom)} · ${f.gratuit ? "Gratuite" : "Abonnés"} · ${f.modules.length} modules, ${DA.toutesLecons(f).length} leçons</small>
+        <p style="margin:6px 0">${DA.esc(f.resume)}</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-small btn-ghost" href="formation.html?id=${f.id}" target="_blank">Examiner le cours</a><button class="btn btn-small btn-success" data-pub="${f.id}">Publier</button><button class="btn btn-small btn-ghost" data-corr="${f.id}">Demander une correction</button></div>
+        <form data-c="${f.id}" class="hidden" style="margin-top:8px"><textarea name="c" required placeholder="Expliquez au formateur ce qu'il doit corriger…"></textarea><button class="btn btn-small" style="margin-top:6px">Envoyer au formateur</button></form></div></div>`).join("") || '<p class="muted">Aucun cours en attente.</p>'}
+      </div>
+      ${corr.length ? `<div class="card"><h3 style="margin-top:0">Corrections demandées</h3>${corr.map((f) => `<p><strong>${DA.esc(f.titre)}</strong> — ${DA.esc(f.commentaire || "")}</p>`).join("")}</div>` : ""}`;
+    DA.$("#panel").onclick = (e) => {
+      const p = e.target.closest("[data-pub]"), c = e.target.closest("[data-corr]");
+      if (p) { const f = DA.formation(p.dataset.pub); f.statut = "publie"; f.publieLe = Date.now(); f.validePar = u.id; DA.commit(); DA.envoyerSMS(user(f.formateur).tel, `${DA.C.nom} : votre cours « ${f.titre} » est publié dans le catalogue.`); cadre(); }
+      if (c) DA.$(`form[data-c="${c.dataset.corr}"]`).classList.toggle("hidden");
+    };
+    DA.$("#panel").onsubmit = (e) => {
+      e.preventDefault();
+      const f = DA.formation(e.target.dataset.c);
+      f.statut = "correction"; f.commentaire = e.target.c.value.trim(); DA.commit();
+      DA.envoyerSMS(user(f.formateur).tel, `${DA.C.nom} : une correction est demandée sur « ${f.titre} ». Détails dans votre espace formateur.`);
+      cadre();
+    };
+  }
+
+  /* ---------- Équipe et rôles ---------- */
+  function equipe() {
+    const staff = DA.db.utilisateurs.filter((x) => x.role !== "eleve");
+    DA.$("#panel").innerHTML = `<div class="card"><h2 style="margin-top:0">Équipe et rôles</h2>
+      <p class="muted">Administrateur : tout gérer. Formateur : publie ses propres cours (après validation). Support : retrouve les élèves, vérifie les paiements, rétablit les accès et répond.</p>
+      <div class="table-wrap"><table><tr><th>Numéro</th><th>Nom</th><th>Rôle</th></tr>${staff.map((x) => `<tr><td>${DA.esc(DA.telFormat(x.tel))}</td><td>${DA.esc(x.nom)}</td><td>${x.id === u.id ? DA.ROLES[x.role] : `<select data-u="${x.id}">${Object.entries(DA.ROLES).map(([k, v]) => `<option value="${k}" ${k === x.role ? "selected" : ""}>${v}</option>`).join("")}</select>`}</td></tr>`).join("")}</table></div>
+      <h3>Ajouter un membre</h3>
+      <form id="add" class="row" style="align-items:end"><div><label>Numéro (avec indicatif)</label><input name="tel" placeholder="+237…" required></div><div><label>Nom</label><input name="nom" required></div><div><label>Rôle</label><select name="role"><option value="formateur">Formateur</option><option value="support">Support</option><option value="admin">Administrateur</option></select></div><button class="btn fit">Ajouter</button></form></div>`;
+    DA.$("#panel").onchange = (e) => { const s = e.target.closest("[data-u]"); if (s) { user(s.dataset.u).role = s.value; DA.commit(); DA.toast("Rôle modifié.", "ok"); } };
+    DA.$("#add").onsubmit = (e) => {
+      e.preventDefault();
+      const tel = "+" + e.target.tel.value.replace(/\D/g, "");
+      const ex = DA.trouverParTel(tel);
+      if (ex) { ex.role = e.target.role.value; ex.nom = ex.nom || e.target.nom.value; }
+      else DA.db.utilisateurs.push({ id: DA.uid("u"), tel, nom: e.target.nom.value.trim(), role: e.target.role.value });
+      DA.commit(); cadre();
+    };
+  }
+
+  if (!onglets.some((o) => o[0] === courant)) courant = "kpi";
+  cadre();
+});
+</script>
+</body>
+</html>

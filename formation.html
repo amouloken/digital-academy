@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d4ed8">
+<title>Formation — Digital Academy</title>
+<meta name="description" content="Digital Academy : formations vidéo en ligne par abonnement, accessibles sur téléphone et ordinateur. Paiement Orange Money, MTN MoMo et carte bancaire.">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/config.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const f = DA.formation(DA.param("id"));
+  const u = DA.moi();
+  const apercu = DA.param("apercu") === "1";
+  const peutVoir = f && (f.statut === "publie" || (u && (u.role === "admin" || u.role === "support" || f.formateur === u.id)));
+  if (!peutVoir) { DA.$("#root").innerHTML = `<main class="container page"><div class="card"><h1>Formation introuvable</h1><p>Cette formation n'existe pas ou n'est pas encore publiée.</p><a class="btn" href="catalogue.html">Retour au catalogue</a></div></main>`; return; }
+  document.title = f.titre + " — Digital Academy";
+  const lecons = DA.toutesLecons(f);
+  if (!lecons.length) { DA.$("#root").innerHTML = `<main class="container page"><div class="card"><h1>${DA.esc(f.titre)}</h1><p>Cette formation n'a pas encore de leçon.</p></div></main>`; return; }
+  const prog = u ? DA.progressionDe(u.id) : {};
+  const av = u ? DA.avancement(u.id, f) : null;
+  const abo = u && DA.abonne(u.id);
+  const formateur = DA.db.utilisateurs.find((x) => x.id === f.formateur);
+  const prochaine = lecons.find((l) => !(prog[l.id] && prog[l.id].fini)) || lecons[0];
+  let cta, info;
+  if (f.gratuit) {
+    cta = `<a class="btn btn-white" href="lecon.html?f=${f.id}&l=${prochaine.id}">${av && av.finies ? "Continuer" : "Commencer gratuitement"}</a>`;
+    info = `<div class="notice ok"><strong>Formation entièrement gratuite.</strong> Tous les modules et toutes les leçons sont accessibles sans compte ni abonnement${DA.C.accesGratuitSansCompte === "complet" ? " : vidéos, textes, fichiers et quiz compris" : " (les fichiers et quiz demandent un compte gratuit)"}. Un compte gratuit par SMS permet d'enregistrer votre progression et de poser vos questions.</div>`;
+  } else if (abo || (u && u.role !== "eleve")) {
+    cta = `<a class="btn btn-white" href="lecon.html?f=${f.id}&l=${prochaine.id}">${av && av.finies ? "Reprendre" : "Commencer"}</a>`;
+    info = `<div class="notice ok"><strong>Vous avez accès à toute la formation.</strong></div>`;
+  } else {
+    cta = `<a class="btn btn-white" href="lecon.html?f=${f.id}&l=${lecons[0].id}">Regarder la leçon gratuite</a> <a class="btn" style="background:rgba(255,255,255,.15)" href="abonnement.html">S'abonner</a>`;
+    info = `<div class="notice"><strong>Réservée aux abonnés.</strong> La première leçon est gratuite. Un abonnement (dès ${DA.prix(DA.C.abonnements[0].prix)}) donne accès à toutes les vidéos de toutes les formations.</div>`;
+  }
+  const noms = { brouillon: "brouillon", en_attente: "en attente de validation", correction: "correction demandée" };
+  const statut = f.statut !== "publie" ? `<div class="notice warn" style="margin-bottom:16px">Aperçu : cette formation n'est pas publiée (statut : ${noms[f.statut] || f.statut}).</div>` : "";
+  DA.$("#root").innerHTML = `
+  <section class="course-hero"><div class="container course-hero-grid">
+    <div>
+      <a href="catalogue.html?cat=${f.categorie}" style="color:#bfdbfe;text-decoration:none;font-weight:700">${DA.esc(DA.categorie(f.categorie).nom)}</a>
+      <h1 style="margin-top:8px">${DA.esc(f.titre)}</h1>
+      <p>${DA.esc(f.resume)}</p>
+      <div class="meta"><span>👤 ${DA.esc(formateur ? formateur.nom : "Formateur")}</span><span>📈 ${DA.esc(f.niveau)}</span><span>🎬 ${lecons.length} leçon${lecons.length > 1 ? "s" : ""}</span><span>⏱️ ${Math.round(DA.dureeTotale(f) / 6) / 10} h</span><span>${f.gratuit ? "🎁 Gratuite" : "🔒 Abonnés"}</span></div>
+      ${cta}
+      ${av && av.finies ? `<div style="max-width:320px;margin-top:16px"><div class="progress" style="background:rgba(255,255,255,.25)"><div style="width:${av.pct}%;background:#fff"></div></div><small>${av.finies}/${av.total} leçons terminées</small></div>` : ""}
+    </div>
+    <div class="course-cover">${DA.couverture(f)}</div>
+  </div></section>
+  <main class="container page">${statut}
+    <div class="layout-2">
+      <section>
+        <h2>Programme de la formation</h2>
+        <p class="muted">${f.modules.length} modules · ${lecons.length} leçons. Chaque leçon comprend une vidéo, un texte, des fichiers téléchargeables, un quiz et un espace questions.</p>
+        ${f.modules.map((m, i) => `<details class="module" ${i === 0 ? "open" : ""}><summary><span>Module ${i + 1} — ${DA.esc(m.titre)}</span><small class="muted">${m.lecons.length} leçons</small></summary>
+          ${m.lecons.map((l) => {
+            const d = DA.droits(f, l);
+            const fini = prog[l.id] && prog[l.id].fini;
+            return `<a class="lesson-row" href="lecon.html?f=${f.id}&l=${l.id}"><span class="ico ${fini ? "done" : d.video ? "" : "lock"}">${fini ? "✓" : d.video ? "▶" : "🔒"}</span><span class="t">${DA.esc(l.titre)} ${l.essai && !f.gratuit ? '<span class="pill green">Gratuite</span>' : ""}</span><small>${l.duree} min</small></a>`;
+          }).join("")}</details>`).join("")}
+      </section>
+      <aside class="sticky-box">
+        <div class="card">${info}
+          <h3 style="margin-top:18px">Dans chaque leçon</h3>
+          <ul class="muted" style="padding-left:18px;margin:0">
+            <li>Vidéo en qualité adaptée à votre connexion</li><li>Sous-titres et vitesse de lecture</li><li>Visionnage hors connexion</li><li>Texte de la leçon et fichiers à télécharger</li><li>Quiz pour vérifier vos acquis</li><li>Questions au formateur</li>
+          </ul>
+        </div>
+      </aside>
+    </div>
+  </main>`;
+  if (apercu) document.body.classList.add("apercu");
+});
+</script>
+</body>
+</html>

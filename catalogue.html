@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d4ed8">
+<title>Catalogue — Digital Academy</title>
+<meta name="description" content="Digital Academy : formations vidéo en ligne par abonnement, accessibles sur téléphone et ordinateur. Paiement Orange Money, MTN MoMo et carte bancaire.">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/config.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+</head>
+<body>
+<main class="container page">
+  <h1>Catalogue des formations</h1>
+  <p class="muted">Consultez le programme de chaque formation. Les formations gratuites sont ouvertes à tous ; les autres sont réservées aux abonnés, avec une leçon d'essai gratuite.</p>
+  <div class="catalog">
+    <details class="filters card" id="filtres" open>
+      <summary>Filtres et tri</summary>
+      <h3>Accès</h3>
+      <label class="check"><input type="radio" name="acces" value="tous" checked> Toutes</label>
+      <label class="check"><input type="radio" name="acces" value="gratuit"> Gratuites</label>
+      <label class="check"><input type="radio" name="acces" value="abonnes"> Réservées aux abonnés</label>
+      <h3>Niveau</h3>
+      <div id="niveaux"></div>
+      <h3>Durée</h3>
+      <label class="check"><input type="radio" name="duree" value="tous" checked> Toutes</label>
+      <label class="check"><input type="radio" name="duree" value="court"> Moins de 1 h</label>
+      <label class="check"><input type="radio" name="duree" value="long"> 1 h et plus</label>
+      <h3>Trier par</h3>
+      <select id="tri"><option value="pop">Les plus suivies</option><option value="recent">Les plus récentes</option><option value="az">Titre (A → Z)</option></select>
+    </details>
+    <section>
+      <div class="searchbar"><input id="q" type="search" placeholder="Rechercher une formation, un sujet, une leçon…"></div>
+      <div class="cat-tabs" id="cats"></div>
+      <p class="muted" id="count"></p>
+      <div class="grid-courses" id="list"></div>
+    </section>
+  </div>
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  if (matchMedia("(max-width: 860px)").matches) DA.$("#filtres").open = false;
+  const all = DA.formationsPubliees();
+  const suivis = DA.suivisParFormation();
+  let cat = DA.param("cat") || "tous";
+  const acces = DA.param("acces");
+  if (acces && DA.$(`input[name=acces][value=${acces}]`)) DA.$(`input[name=acces][value=${acces}]`).checked = true;
+  if (DA.param("q")) DA.$("#q").value = DA.param("q");
+  const niveaux = [...new Set(all.map((f) => f.niveau))];
+  DA.$("#niveaux").innerHTML = niveaux.map((n) => `<label class="check"><input type="checkbox" name="niveau" value="${n}"> ${n}</label>`).join("");
+  function tabs() {
+    DA.$("#cats").innerHTML = [{ id: "tous", nom: "Toutes les catégories", icone: "" }, ...DA.db.categories]
+      .map((c) => `<button data-c="${c.id}" class="${c.id === cat ? "on" : ""}">${DA.esc(c.icone)} ${DA.esc(c.nom)}</button>`).join("");
+  }
+  const norm = (s) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  function render() {
+    const q = norm(DA.$("#q").value.trim());
+    const a = DA.$("input[name=acces]:checked").value;
+    const d = DA.$("input[name=duree]:checked").value;
+    const nv = DA.$$("input[name=niveau]:checked").map((i) => i.value);
+    const res = all.filter((f) => {
+      if (cat !== "tous" && f.categorie !== cat) return false;
+      if (a === "gratuit" && !f.gratuit) return false;
+      if (a === "abonnes" && f.gratuit) return false;
+      if (nv.length && !nv.includes(f.niveau)) return false;
+      const min = DA.dureeTotale(f);
+      if (d === "court" && min >= 60) return false;
+      if (d === "long" && min < 60) return false;
+      if (q) {
+        const txt = norm([f.titre, f.resume, DA.categorie(f.categorie).nom, ...DA.toutesLecons(f).map((l) => l.titre), ...f.modules.map((m) => m.titre)].join(" "));
+        if (!q.split(/\s+/).every((w) => txt.includes(w))) return false;
+      }
+      return true;
+    });
+    const tri = DA.$("#tri").value;
+    res.sort((x, y) => tri === "az" ? x.titre.localeCompare(y.titre) : tri === "recent" ? (y.creeLe || "").localeCompare(x.creeLe || "") : (suivis[y.id] || 0) - (suivis[x.id] || 0));
+    DA.$("#count").textContent = res.length + (res.length > 1 ? " formations trouvées" : " formation trouvée");
+    DA.$("#list").innerHTML = res.length ? res.map(DA.carteFormation).join("") : `<div class="empty">Aucune formation ne correspond à votre recherche.</div>`;
+  }
+  tabs(); render();
+  DA.$("#cats").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; cat = b.dataset.c; tabs(); render(); });
+  DA.$("#q").addEventListener("input", render);
+  DA.$$(".filters input, #tri").forEach((i) => i.addEventListener("change", render));
+});
+</script>
+</body>
+</html>

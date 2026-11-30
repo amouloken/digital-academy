@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d4ed8">
+<title>Espace formateur — Digital Academy</title>
+<meta name="description" content="Digital Academy : formations vidéo en ligne par abonnement, accessibles sur téléphone et ordinateur. Paiement Orange Money, MTN MoMo et carte bancaire.">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/config.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+</head>
+<body>
+<main class="container page" id="root"></main>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const u = DA.exigerRole(["formateur", "admin"]);
+  if (!u) return;
+  const C = DA.C;
+  const root = DA.$("#root");
+  const validation = C.publication === "validation";
+  const NOMS = { brouillon: ["Brouillon", "grey"], en_attente: ["En attente de validation", "orange"], correction: ["Correction demandée", "red"], publie: ["Publiée", "green"] };
+  const pill = (s) => `<span class="pill ${NOMS[s][1]}">${NOMS[s][0]}</span>`;
+
+  function liste() {
+    const mes = DA.db.formations.filter((f) => f.formateur === u.id);
+    const suivis = DA.suivisParFormation();
+    root.innerHTML = `
+      <div class="section-head"><div><h1 style="margin:0">Espace formateur</h1><p class="muted" style="margin:4px 0 0">Créez un brouillon, ajoutez la couverture et les modules, importez vos vidéos, vérifiez le rendu sur téléphone, puis ${validation ? "soumettez le cours à l'équipe pour validation" : "publiez-le"}.</p></div><button class="btn" id="nouveau">+ Nouveau cours</button></div>
+      <div class="steps" style="grid-template-columns:repeat(5,1fr);margin-bottom:26px">
+        ${["Brouillon", "Couverture et modules", "Import des vidéos", "Rendu sur téléphone", validation ? "Validation par l'équipe" : "Publication"].map((t, i) => `<div class="step" style="padding:14px"><div class="num">${i + 1}</div><strong style="font-size:.92rem">${t}</strong></div>`).join("")}
+      </div>
+      <div class="card"><h2 style="margin-top:0">Mes cours</h2>
+      ${mes.length ? `<div class="table-wrap"><table><tr><th>Cours</th><th>Statut</th><th>Leçons</th><th>Élèves</th><th></th></tr>
+        ${mes.map((f) => `<tr><td><strong>${DA.esc(f.titre || "Sans titre")}</strong><br><small class="muted">${f.gratuit ? "Gratuite" : "Abonnés"} · ${DA.esc(DA.categorie(f.categorie).nom)}</small>${f.statut === "correction" && f.commentaire ? `<div class="notice warn" style="margin-top:6px;font-size:.88rem"><strong>Message de l'équipe :</strong> ${DA.esc(f.commentaire)}</div>` : ""}</td>
+          <td>${pill(f.statut)}</td><td>${DA.toutesLecons(f).length}</td><td>${suivis[f.id] || 0}</td>
+          <td style="white-space:nowrap">${f.statut === "brouillon" || f.statut === "correction" ? `<a class="btn btn-small" href="?edit=${f.id}">Modifier</a>` : `<a class="btn btn-small btn-ghost" href="formation.html?id=${f.id}">Voir</a>`}</td></tr>`).join("")}</table></div>` : `<p class="muted">Vous n'avez pas encore de cours.</p>`}
+      </div>`;
+    DA.$("#nouveau").onclick = () => {
+      const f = { id: DA.uid("cours"), titre: "", categorie: DA.db.categories[0].id, niveau: "Débutant", gratuit: false, formateur: u.id, couleur: ["#1d4ed8", "#38bdf8"], resume: "", statut: "brouillon", creeLe: new Date().toISOString().slice(0, 10), modules: [] };
+      DA.db.formations.push(f); DA.commit();
+      location.href = "?edit=" + f.id;
+    };
+  }
+
+  function editeur(f) {
+    if (!f || (f.formateur !== u.id)) { root.innerHTML = `<div class="card"><h1>Cours introuvable</h1><a href="formateur.html">Retour</a></div>`; return; }
+    if (!(f.statut === "brouillon" || f.statut === "correction")) { location.href = "formateur.html"; return; }
+    const lecon = (titre) => ({ id: DA.uid("l"), titre, duree: 5, essai: false, texte: "", fichiers: [], quiz: [], video: null });
+    function render() {
+      root.innerHTML = `
+        <p style="margin-top:0"><a href="formateur.html">← Mes cours</a></p>
+        <div class="section-head"><h1 style="margin:0">${DA.esc(f.titre || "Nouveau cours")} ${pill(f.statut)}</h1>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost" id="save">Enregistrer le brouillon</button><button class="btn btn-ghost" id="preview">📱 Vérifier sur téléphone</button><button class="btn" id="submit">${validation ? "Soumettre pour validation" : "Publier"}</button></div></div>
+        ${f.statut === "correction" && f.commentaire ? `<div class="notice warn" style="margin-bottom:18px"><strong>Correction demandée par l'équipe :</strong> ${DA.esc(f.commentaire)}</div>` : ""}
+        <div class="layout-2">
+          <section>
+            <div class="card">
+              <h2 style="margin-top:0">Informations</h2>
+              <label>Titre du cours</label><input id="titre" value="${DA.esc(f.titre)}" placeholder="Ex. : Excel pour les comptables">
+              <label>Résumé</label><textarea id="resume" placeholder="Ce que l'élève saura faire à la fin">${DA.esc(f.resume)}</textarea>
+              <div class="row"><div><label>Catégorie</label><select id="cat">${DA.db.categories.map((c) => `<option value="${c.id}" ${c.id === f.categorie ? "selected" : ""}>${DA.esc(c.nom)}</option>`).join("")}</select></div>
+              <div><label>Niveau</label><select id="niveau">${["Débutant", "Intermédiaire", "Avancé", "Tous niveaux"].map((n) => `<option ${n === f.niveau ? "selected" : ""}>${n}</option>`).join("")}</select></div>
+              <div><label>Accès</label><select id="gratuit"><option value="0">Réservée aux abonnés</option><option value="1" ${f.gratuit ? "selected" : ""}>Formation gratuite</option></select></div></div>
+            </div>
+            <div class="card">
+              <div class="section-head" style="margin-bottom:8px"><h2 style="margin:0">Modules et leçons</h2><button class="btn btn-small" id="addmod">+ Module</button></div>
+              <p class="muted" style="margin-top:0">Chaque leçon : une vidéo, un texte, des fichiers, un quiz (ajouté automatiquement en démo) et un espace questions.</p>
+              <div id="mods">${f.modules.map((m, mi) => `<div class="editor-module" data-m="${mi}">
+                <div style="display:flex;gap:8px;align-items:center"><strong style="white-space:nowrap">Module ${mi + 1}</strong><input class="m-titre" value="${DA.esc(m.titre)}" placeholder="Titre du module"><button class="btn btn-small btn-ghost fit del-m" title="Supprimer le module">✕</button></div>
+                ${m.lecons.map((l, li) => `<div class="editor-lesson" data-l="${li}">
+                  <div style="display:flex;gap:8px;align-items:center"><span class="muted" style="white-space:nowrap">Leçon ${li + 1}</span><input class="l-titre" value="${DA.esc(l.titre)}" placeholder="Titre de la leçon"><input class="l-duree fit" type="number" min="1" value="${l.duree}" style="width:80px" title="Durée (min)"><button class="btn btn-small btn-ghost fit del-l">✕</button></div>
+                  <div class="row" style="margin-top:8px;align-items:center">
+                    <div><label style="margin-top:0">🎬 Vidéo</label>${l.video ? `<span class="pill green">✓ ${DA.esc(l.video.nom)} (${l.video.taille})</span>` : `<input type="file" accept="video/*" class="l-video">`}</div>
+                    <div><label style="margin-top:0">📎 Fichiers</label><input type="file" multiple class="l-files">${l.fichiers.length ? `<small class="muted">${l.fichiers.map((x) => DA.esc(x.nom)).join(", ")}</small>` : ""}</div>
+                  </div>
+                  <label>Texte de la leçon</label><textarea class="l-texte" style="min-height:60px">${DA.esc((l.texte || "").replace(/<[^>]+>/g, ""))}</textarea>
+                </div>`).join("")}
+                <button class="btn btn-small btn-ghost add-l" style="margin-top:10px">+ Leçon</button>
+              </div>`).join("") || '<p class="muted">Ajoutez votre premier module.</p>'}</div>
+            </div>
+          </section>
+          <aside class="sticky-box">
+            <div class="card">
+              <h3 style="margin-top:0">Couverture</h3>
+              <div class="course-cover" style="border-radius:12px">${DA.couverture(Object.assign({}, f, { titre: f.titre || "Titre du cours" }))}</div>
+              <input type="file" accept="image/*" id="cover" style="margin-top:10px">
+              <h3>Avant ${validation ? "la soumission" : "la mise en ligne"}</h3>
+              <ul style="padding-left:0;list-style:none;margin:0" id="checks"></ul>
+            </div>
+          </aside>
+        </div>`;
+      checks();
+    }
+    function lire() {
+      f.titre = DA.$("#titre").value.trim();
+      f.resume = DA.$("#resume").value.trim();
+      f.categorie = DA.$("#cat").value;
+      f.niveau = DA.$("#niveau").value;
+      f.gratuit = DA.$("#gratuit").value === "1";
+      DA.$$(".editor-module").forEach((el) => {
+        const m = f.modules[el.dataset.m];
+        m.titre = el.querySelector(".m-titre").value.trim();
+        el.querySelectorAll(".editor-lesson").forEach((le) => {
+          const l = m.lecons[le.dataset.l];
+          l.titre = le.querySelector(".l-titre").value.trim();
+          l.duree = Number(le.querySelector(".l-duree").value) || 5;
+          const t = le.querySelector(".l-texte").value.trim();
+          l.texte = t ? t.split(/\n+/).map((p) => `<p>${DA.esc(p)}</p>`).join("") : "";
+        });
+      });
+      // Première leçon = leçon gratuite d'essai ; quiz de démonstration
+      f.modules.flatMap((m) => m.lecons).forEach((o, i) => {
+        o.essai = i === 0;
+        if (!o.quiz.length) o.quiz = [{ q: `Avez-vous compris « ${o.titre || "cette leçon"} » ?`, options: ["Oui, je peux l'appliquer", "Pas encore, je revois la vidéo"], bonne: 0 }];
+      });
+    }
+    function etat() {
+      const ls = f.modules.flatMap((m) => m.lecons);
+      return [
+        ["Titre et résumé", !!(f.titre && f.resume)],
+        ["Couverture ajoutée", !!f.image],
+        ["Au moins un module avec une leçon", ls.length > 0 && f.modules.every((m) => m.titre && m.lecons.length)],
+        ["Toutes les vidéos importées", ls.length > 0 && ls.every((l) => l.video)],
+        ["Rendu vérifié sur téléphone", !!f.apercuVerifie]
+      ];
+    }
+    function checks() {
+      const e = etat();
+      DA.$("#checks").innerHTML = e.map(([t, ok]) => `<li style="margin:6px 0">${ok ? "✅" : "⬜"} ${t}</li>`).join("");
+      DA.$("#submit").disabled = !e.every((x) => x[1]);
+      DA.$("#submit").title = DA.$("#submit").disabled ? "Complétez la liste avant de continuer" : "";
+    }
+    function sauver(msg) { lire(); f.apercuVerifie = f.apercuVerifie && !msg; DA.commit(); if (msg) DA.toast(msg, "ok"); }
+
+    render();
+    root.addEventListener("input", (e) => { if (e.target.matches("input:not([type=file]), textarea, select")) { lire(); f.apercuVerifie = false; DA.commit(); checks(); } });
+    root.addEventListener("click", (e) => {
+      const t = e.target;
+      if (t.id === "save") { lire(); DA.commit(); DA.toast("Brouillon enregistré.", "ok"); }
+      if (t.id === "addmod") { lire(); f.modules.push({ id: DA.uid("m"), titre: "", lecons: [lecon("")] }); DA.commit(); render(); }
+      if (t.classList.contains("add-l")) { lire(); f.modules[t.closest(".editor-module").dataset.m].lecons.push(lecon("")); DA.commit(); render(); }
+      if (t.classList.contains("del-m")) { lire(); f.modules.splice(t.closest(".editor-module").dataset.m, 1); DA.commit(); render(); }
+      if (t.classList.contains("del-l")) { lire(); f.modules[t.closest(".editor-module").dataset.m].lecons.splice(t.closest(".editor-lesson").dataset.l, 1); DA.commit(); render(); }
+      if (t.id === "preview") {
+        lire(); DA.commit();
+        if (!DA.toutesLecons(f).length) return DA.toast("Ajoutez au moins une leçon avant l'aperçu.", "err");
+        const bg = document.createElement("div");
+        bg.className = "modal-bg";
+        bg.innerHTML = `<div class="modal wide"><div class="phone-frame"><iframe src="formation.html?id=${f.id}&apercu=1"></iframe></div>
+          <div style="display:flex;gap:10px;justify-content:center;margin-top:16px;flex-wrap:wrap"><button class="btn btn-white" id="pclose">Fermer</button><button class="btn" id="pok">✓ Le rendu sur téléphone est correct</button></div></div>`;
+        document.body.appendChild(bg);
+        bg.querySelector("#pclose").onclick = () => bg.parentNode.removeChild(bg);
+        bg.querySelector("#pok").onclick = () => { f.apercuVerifie = true; DA.commit(); bg.parentNode.removeChild(bg); checks(); DA.toast("Rendu sur téléphone validé.", "ok"); };
+      }
+      if (t.id === "submit") {
+        lire();
+        if (validation) { f.statut = "en_attente"; f.soumisLe = Date.now(); f.commentaire = ""; DA.commit(); DA.toast("Cours soumis : l'équipe va le vérifier.", "ok"); }
+        else { f.statut = "publie"; DA.commit(); DA.toast("Cours publié dans le catalogue.", "ok"); }
+        setTimeout(() => (location.href = "formateur.html"), 800);
+      }
+    });
+    root.addEventListener("change", (e) => {
+      const t = e.target;
+      if (t.id === "cover" && t.files[0]) {
+        // Image réduite (stockage local de la démo)
+        const img = new Image();
+        img.onload = () => {
+          const c = document.createElement("canvas"); const w = 640; c.width = w; c.height = Math.round(w * 9 / 16);
+          const s = Math.max(c.width / img.width, c.height / img.height);
+          c.getContext("2d").drawImage(img, (c.width - img.width * s) / 2, (c.height - img.height * s) / 2, img.width * s, img.height * s);
+          lire(); f.image = c.toDataURL("image/jpeg", 0.75); f.apercuVerifie = false; DA.commit(); render();
+        };
+        img.src = URL.createObjectURL(t.files[0]);
+      }
+      if (t.classList.contains("l-video") && t.files[0]) {
+        const file = t.files[0];
+        const l = f.modules[t.closest(".editor-module").dataset.m].lecons[t.closest(".editor-lesson").dataset.l];
+        const box = t.parentNode;
+        box.innerHTML = `<label style="margin-top:0">🎬 Vidéo</label><div class="progress"><div style="width:0%"></div></div><small class="muted">Import de ${DA.esc(file.name)}…</small>`;
+        let p = 0;
+        const iv = setInterval(() => {
+          p += 12; box.querySelector(".progress div").style.width = Math.min(p, 100) + "%";
+          if (p >= 100) {
+            clearInterval(iv);
+            lire();
+            l.video = { nom: file.name, taille: (file.size / 1048576).toFixed(1) + " Mo" };
+            const v = document.createElement("video"); v.preload = "metadata"; v.src = URL.createObjectURL(file);
+            v.onloadedmetadata = () => { if (v.duration) { l.duree = Math.max(1, Math.round(v.duration / 60)); DA.commit(); render(); } };
+            f.apercuVerifie = false; DA.commit(); render();
+          }
+        }, 150);
+      }
+      if (t.classList.contains("l-files") && t.files.length) {
+        lire();
+        const l = f.modules[t.closest(".editor-module").dataset.m].lecons[t.closest(".editor-lesson").dataset.l];
+        Array.from(t.files).forEach((x) => l.fichiers.push({ nom: x.name, url: "files/support-cours.pdf", taille: Math.max(1, Math.round(x.size / 1024)) + " Ko" }));
+        DA.commit(); render();
+      }
+    });
+  }
+
+  const id = DA.param("edit");
+  if (id) editeur(DA.formation(id)); else liste();
+});
+</script>
+</body>
+</html>

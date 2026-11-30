@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d4ed8">
+<title>Leçon — Digital Academy</title>
+<meta name="description" content="Digital Academy : formations vidéo en ligne par abonnement, accessibles sur téléphone et ordinateur. Paiement Orange Money, MTN MoMo et carte bancaire.">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/config.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+</head>
+<body>
+<main class="container page" id="root"></main>
+<script src="assets/player.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const f = DA.formation(DA.param("f"));
+  const u = DA.moi();
+  const root = DA.$("#root");
+  const visible = f && (f.statut === "publie" || (u && (u.role === "admin" || u.role === "support" || f.formateur === u.id)));
+  const lecons = visible ? DA.toutesLecons(f) : [];
+  const l = lecons.find((x) => x.id === DA.param("l")) || lecons[0];
+  if (!visible || !l) { root.innerHTML = `<div class="card"><h1>Leçon introuvable</h1><a class="btn" href="catalogue.html">Retour au catalogue</a></div>`; return; }
+  document.title = l.titre + " — " + f.titre;
+  const d = DA.droits(f, l);
+  const prog = u ? DA.progressionDe(u.id) : {};
+  const idx = lecons.findIndex((x) => x.id === l.id);
+  const suiv = lecons[idx + 1], prec = lecons[idx - 1];
+  const appareil = /Mobi|Android|iPhone/i.test(navigator.userAgent) ? "téléphone" : "ordinateur";
+  const retour = encodeURIComponent("lecon.html" + location.search);
+  const OFF = "da-offline-videos";
+  const offList = () => { try { return JSON.parse(localStorage.getItem("da_offline") || "{}"); } catch (e) { return {}; } };
+  const qualites = { 240: "media/demo-240p.mp4", 480: "media/demo-480p.mp4", 720: "media/demo-720p.mp4" };
+
+  const besoinCompte = (quoi) => `<div class="notice">Créez un compte gratuit par SMS pour ${quoi}. <a href="connexion.html?retour=${retour}">Créer mon compte gratuit</a></div>`;
+  const verrou = () => `<div class="locked">
+      <div style="font-size:2.4rem">🔒</div>
+      <h2>Cette leçon est réservée aux abonnés</h2>
+      <p style="opacity:.9">Un abonnement donne accès à toutes les vidéos de toutes les formations, dès ${DA.prix(DA.C.abonnements[0].prix)}. La première leçon de chaque formation reste gratuite.</p>
+      <a class="btn btn-white" href="abonnement.html?retour=${retour}">Voir les abonnements</a>
+      ${u ? "" : `<a class="btn" style="background:rgba(255,255,255,.15)" href="connexion.html?retour=${retour}">J'ai déjà un compte</a>`}
+      <p><a style="color:#bfdbfe" href="lecon.html?f=${f.id}&l=${lecons[0].id}">Regarder la leçon gratuite</a></p>
+    </div>`;
+
+  root.innerHTML = `
+    <p style="margin-top:0"><a href="formation.html?id=${f.id}">← ${DA.esc(f.titre)}</a></p>
+    <div class="lesson-layout">
+      <section>
+        <div id="resume"></div>
+        <div id="zone"></div>
+        <div class="player-tools" id="tools"></div>
+        <h1 style="margin-top:18px;font-size:1.6rem">${DA.esc(l.titre)}</h1>
+        <p class="muted" style="margin:0">Module : ${DA.esc(l.module.titre)} · ${l.duree} min ${f.gratuit ? '· <span class="pill green">Formation gratuite</span>' : l.essai ? '· <span class="pill green">Leçon gratuite</span>' : ""}</p>
+        <div class="tabs" id="tabs">
+          <button data-t="texte" class="on">Leçon</button>
+          <button data-t="fichiers">Fichiers (${l.fichiers.length})</button>
+          <button data-t="quiz">Quiz</button>
+          <button data-t="questions">Questions</button>
+        </div>
+        <div id="tab"></div>
+      </section>
+      <aside class="lesson-side" id="side"></aside>
+    </div>`;
+
+  /* --- Programme latéral --- */
+  DA.$("#side").innerHTML = `<h3>${DA.esc(f.titre)}</h3>` + (u ? (() => { const a = DA.avancement(u.id, f); return `<div style="padding:0 16px 8px"><div class="progress"><div style="width:${a.pct}%"></div></div><small class="muted">${a.finies}/${a.total} terminées</small></div>`; })() : "") +
+    f.modules.map((m, i) => `<div class="mod-title">Module ${i + 1} · ${DA.esc(m.titre)}</div>` + m.lecons.map((x) => {
+      const dx = DA.droits(f, x); const fini = prog[x.id] && prog[x.id].fini;
+      return `<a href="lecon.html?f=${f.id}&l=${x.id}" class="${x.id === l.id ? "on" : ""}"><span class="dot">${fini ? "✅" : dx.video ? "▶" : "🔒"}</span>${DA.esc(x.titre)}</a>`;
+    }).join("")).join("");
+
+  /* --- Vidéo --- */
+  let player = null;
+  if (!d.video) {
+    DA.$("#zone").innerHTML = verrou();
+  } else {
+    const p = prog[l.id] || {};
+    const local = JSON.parse(localStorage.getItem("da_pos_invite") || "{}");
+    const depart = u ? (p.fini ? 0 : p.position || 0) : local[l.id] || 0;
+    if (u && p.position > 3 && !p.fini) {
+      const autre = p.appareil && p.appareil !== appareil;
+      DA.$("#resume").innerHTML = `<div class="notice resume-banner"><span>⏯️ Vous vous êtes arrêté à <strong>${DA.mmss(p.position)}</strong>${p.appareil ? ` sur votre <strong>${p.appareil}</strong>` : ""}${p.maj ? ` (${DA.dateHeure(p.maj)})` : ""}. ${autre ? "La lecture reprend au même instant sur cet appareil." : "La lecture reprend à cet endroit."}</span><button class="btn btn-small btn-ghost" id="debut">Recommencer au début</button></div>`;
+    }
+    const div = document.createElement("div");
+    DA.$("#zone").appendChild(div);
+    let dernier = 0;
+    player = DAPlayer(div, {
+      qualites,
+      depart,
+      sousTitres: [{ src: "media/demo-fr.vtt", lang: "fr", label: "Français" }, { src: "media/demo-en.vtt", lang: "en", label: "English" }],
+      qualiteHorsLigne: () => offList()[l.id] || null,
+      horsLigne: () => !navigator.onLine,
+      onProgress(t, dur) {
+        if (Math.abs(t - dernier) < 5) return;
+        dernier = t;
+        enregistrer(t);
+        if (dur && t / dur > 0.9) terminer(true);
+      },
+      onPause: (t) => enregistrer(t),
+      onEnded: () => terminer(true)
+    });
+    function enregistrer(t) {
+      if (u) {
+        const e = (prog[l.id] = prog[l.id] || {});
+        e.position = Math.floor(t); e.appareil = appareil; e.maj = Date.now();
+        DA.commit();
+      } else {
+        local[l.id] = Math.floor(t);
+        localStorage.setItem("da_pos_invite", JSON.stringify(local));
+      }
+    }
+    DA.$("#debut")?.addEventListener("click", () => { player.aller(0); DA.$("#resume").innerHTML = ""; });
+
+    /* --- Outils sous la vidéo --- */
+    DA.$("#tools").innerHTML = `
+      ${u ? `<button class="btn btn-small ${prog[l.id] && prog[l.id].fini ? "btn-success" : "btn-ghost"}" id="fini">${prog[l.id] && prog[l.id].fini ? "✓ Leçon terminée" : "Marquer comme terminée"}</button>` : `<a class="btn btn-small btn-ghost" href="connexion.html?retour=${retour}">Enregistrer ma progression (compte gratuit)</a>`}
+      <button class="btn btn-small btn-ghost" id="off"></button>
+      <span style="flex:1"></span>
+      ${prec ? `<a class="btn btn-small btn-ghost" href="lecon.html?f=${f.id}&l=${prec.id}">← Précédente</a>` : ""}
+      ${suiv ? `<a class="btn btn-small" href="lecon.html?f=${f.id}&l=${suiv.id}">Leçon suivante →</a>` : ""}`;
+    DA.$("#fini")?.addEventListener("click", () => terminer(!(prog[l.id] && prog[l.id].fini), true));
+
+    /* --- Hors connexion --- */
+    const offBtn = DA.$("#off");
+    function majOff() {
+      const q = offList()[l.id];
+      offBtn.textContent = q ? `📥 Disponible hors connexion (${q}p) · Retirer` : "📥 Télécharger pour regarder hors connexion";
+    }
+    majOff();
+    offBtn.addEventListener("click", async () => {
+      if (!("caches" in window)) return DA.toast("Votre navigateur ne permet pas le visionnage hors connexion.", "err");
+      const list = offList();
+      const c = await caches.open(OFF);
+      if (list[l.id]) {
+        delete list[l.id];
+        localStorage.setItem("da_offline", JSON.stringify(list));
+        if (!Object.keys(list).length) await c.delete(new URL(qualites[480], location.href).pathname);
+        DA.toast("Vidéo retirée de cet appareil.");
+      } else {
+        const q = 480; // qualité standard pour économiser l'espace
+        offBtn.textContent = "Téléchargement…"; offBtn.disabled = true;
+        try {
+          const url = new URL(qualites[q], location.href);
+          const r = await fetch(url.href);
+          if (!r.ok) throw new Error();
+          await c.put(url.pathname, r);
+          list[l.id] = q;
+          localStorage.setItem("da_offline", JSON.stringify(list));
+          DA.toast("Vidéo enregistrée sur cet appareil : vous pouvez la regarder sans connexion.", "ok");
+        } catch (e) { DA.toast("Le téléchargement a échoué. Vérifiez votre connexion.", "err"); }
+        offBtn.disabled = false;
+      }
+      majOff();
+    });
+  }
+
+  function terminer(val, manuel) {
+    if (!u) return;
+    const e = (prog[l.id] = prog[l.id] || {});
+    if (!!e.fini === !!val) return;
+    e.fini = !!val; e.maj = Date.now(); DA.commit();
+    const b = DA.$("#fini");
+    if (b) { b.textContent = val ? "✓ Leçon terminée" : "Marquer comme terminée"; b.className = "btn btn-small " + (val ? "btn-success" : "btn-ghost"); }
+    if (val) DA.toast("Leçon terminée, bravo ! Votre progression est enregistrée.", "ok");
+  }
+
+  /* --- Onglets --- */
+  const tabs = {
+    texte() {
+      return d.texte ? `<div class="card">${l.texte}</div>` : `<div class="card muted">Le texte de la leçon est réservé aux abonnés.</div>`;
+    },
+    fichiers() {
+      if (!d.video) return `<div class="card muted">Les fichiers sont réservés aux abonnés.</div>`;
+      if (!d.fichiers) return besoinCompte("télécharger les fichiers");
+      return l.fichiers.map((x) => `<div class="file-row"><span>📄 <strong>${DA.esc(x.nom)}</strong> <small class="muted">${DA.esc(x.taille || "")}</small></span><a class="btn btn-small btn-ghost" href="${DA.esc(x.url)}" download>Télécharger</a></div>`).join("") || `<p class="muted">Aucun fichier pour cette leçon.</p>`;
+    },
+    quiz() {
+      if (!d.video) return `<div class="card muted">Le quiz est réservé aux abonnés.</div>`;
+      if (!d.quiz) return besoinCompte("faire les quiz");
+      if (!l.quiz || !l.quiz.length) return `<p class="muted">Pas de quiz pour cette leçon.</p>`;
+      return `<form id="quiz" class="card">${l.quiz.map((q, i) => `<div class="quiz-q"><strong>${i + 1}. ${DA.esc(q.q)}</strong>${q.options.map((o, j) => `<label><input type="radio" name="q${i}" value="${j}" required> ${DA.esc(o)}</label>`).join("")}</div>`).join("")}
+        <button class="btn">Valider mes réponses</button> <span id="score" style="margin-left:12px;font-weight:700"></span>
+        ${u ? "" : `<p class="muted" style="margin-bottom:0">Votre résultat n'est pas enregistré sans compte.</p>`}</form>`;
+    },
+    questions() {
+      if (!d.video) return `<div class="card muted">L'espace questions est réservé aux abonnés.</div>`;
+      const qs = DA.db.questions.filter((q) => q.lecon === l.id).sort((a, b) => b.date - a.date);
+      const nom = (id) => { const x = DA.db.utilisateurs.find((y) => y.id === id); return x ? (x.role === "eleve" ? (x.nom || "Élève") : `${x.nom} · ${DA.ROLES[x.role]}`) : "Élève"; };
+      const peutRepondre = u && (u.role === "admin" || u.role === "support" || f.formateur === u.id);
+      return (u ? `<form id="ask" class="card" style="margin-bottom:16px"><label style="margin-top:0">Posez votre question au formateur</label><textarea name="t" required placeholder="Votre question sur cette leçon…"></textarea><button class="btn btn-small" style="margin-top:10px">Envoyer ma question</button></form>` : besoinCompte("poser une question") + "<br>") +
+        (qs.length ? qs.map((q) => `<div class="qa"><strong>${DA.esc(nom(q.user))}</strong> <small>${DA.dateHeure(q.date)}</small><p style="margin:6px 0 0">${DA.esc(q.texte)}</p>
+          ${q.reponses.map((r) => `<div class="reply"><strong>${DA.esc(nom(r.user))}</strong> <small>${DA.dateHeure(r.date)}</small><p style="margin:4px 0 0">${DA.esc(r.texte)}</p></div>`).join("")}
+          ${peutRepondre ? `<form class="reply-form" data-q="${q.id}" style="margin-top:10px;display:flex;gap:8px"><input name="t" placeholder="Répondre…" required><button class="btn btn-small fit">Répondre</button></form>` : ""}</div>`).join("") : `<p class="muted">Aucune question pour le moment. Soyez le premier à demander !</p>`);
+    }
+  };
+  let ongletCourant = "texte";
+  function onglet(t) {
+    ongletCourant = t;
+    DA.$$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.t === t));
+    DA.$("#tab").innerHTML = tabs[t]();
+  }
+  DA.$("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) onglet(b.dataset.t); });
+  DA.$("#tab").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const fm = e.target;
+    if (fm.id === "quiz") {
+      let bon = 0;
+      l.quiz.forEach((q, i) => {
+        const r = fm.querySelector(`input[name=q${i}]:checked`);
+        fm.querySelectorAll(`input[name=q${i}]`).forEach((inp) => { inp.parentNode.classList.remove("good", "bad"); if (Number(inp.value) === q.bonne) inp.parentNode.classList.add("good"); });
+        if (r && Number(r.value) === q.bonne) bon++; else if (r) r.parentNode.classList.add("bad");
+      });
+      DA.$("#score").textContent = `Score : ${bon}/${l.quiz.length}${bon === l.quiz.length ? " 🎉" : ""}`;
+      if (u) { const e2 = (prog[l.id] = prog[l.id] || {}); e2.quiz = `${bon}/${l.quiz.length}`; DA.commit(); }
+    }
+    if (fm.id === "ask") {
+      DA.db.questions.push({ id: DA.uid("q"), lecon: l.id, user: u.id, texte: fm.t.value.trim(), date: Date.now(), reponses: [] });
+      DA.commit(); DA.toast("Question envoyée au formateur.", "ok"); onglet("questions");
+    }
+    if (fm.classList.contains("reply-form")) {
+      const q = DA.db.questions.find((x) => x.id === fm.dataset.q);
+      q.reponses.push({ user: u.id, texte: fm.t.value.trim(), date: Date.now() });
+      DA.commit(); onglet("questions");
+    }
+  });
+  onglet(DA.param("onglet") || "texte");
+});
+</script>
+</body>
+</html>
