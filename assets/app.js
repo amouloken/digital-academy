@@ -154,7 +154,7 @@
     return res;
   }
 
-  /* ---------- Couverture générée ---------- */
+  /* ---------- Couverture des formations ---------- */
   function couverture(f) {
     if (f.image) return `<img class="cover-img" src="${esc(f.image)}" alt="">`;
     const [a, b] = f.couleur || ["#1d4ed8", "#38bdf8"];
