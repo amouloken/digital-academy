@@ -48,7 +48,8 @@ window.DA_CONFIG = {
     { code: "+241", nom: "Gabon" },
     { code: "+242", nom: "Congo" },
     { code: "+243", nom: "RD Congo" },
-    { code: "+33",  nom: "France" }
+    { code: "+33",  nom: "France" },
+    { code: "+32",  nom: "Belgique" }
   ],
 
   // Rappel SMS envoyé quand l'abonnement arrive à échéance (jours avant la fin).
